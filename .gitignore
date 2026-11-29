@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Credenciais locais do PostgreSQL
+/infra/.env
+!/infra/.env.example
