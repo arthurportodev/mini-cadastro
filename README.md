@@ -291,11 +291,11 @@ O ciclo de desenvolvimento será:
 - [x] Criar a página inicial.
 - [x] Estruturar os diretórios.
 - [x] Documentar as responsabilidades dos diretórios.
-- [ ] Documentar e validar o setup.
-- [ ] Construir o formulário de cadastro.
-- [ ] Implementar normalização e validação de dados.
+- [x] Documentar e validar o setup.
+- [x] Construir o formulário de cadastro.
+- [x] Implementar normalização e validação de dados.
 - [ ] Construir a API de cadastro.
-- [ ] Configurar o banco de dados.
+- [x] Configurar o banco de dados.
 - [ ] Implementar a persistência dos dados.
 - [ ] Implementar testes automatizados.
 - [ ] Configurar integração contínua.
@@ -464,3 +464,251 @@ Issue #13 — Implementar validação dos dados recebidos.
 A API deverá verificar os dados no servidor,
 independentemente das validações realizadas
 no front-end.
+
+## 17. Validação no back-end — Issue #13
+
+### Objetivo
+
+Implementar a validação dos dados recebidos pela API,
+garantindo que o servidor rejeite informações inválidas,
+independentemente das validações realizadas no front-end.
+
+### Arquivos envolvidos
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| app/api/usuarios/route.js | Receber, processar e validar requisições. |
+| lib/normalizacao.js | Normalizar nome e e-mail. |
+| lib/validacao.js | Validar os dados do usuário. |
+
+As funções de normalização e validação desenvolvidas
+na Milestone 2 foram reutilizadas no back-end.
+
+### Fluxo de processamento
+
+    Requisição HTTP
+           |
+           v
+    Interpretar JSON
+           |
+           v
+    Validar estrutura dos dados
+           |
+           v
+    Normalizar informações
+           |
+           v
+    Validar informações
+           |
+           v
+    Existem erros?
+           |
+       +---+---+
+       |       |
+      SIM     NÃO
+       |       |
+       v       v
+    HTTP 400  HTTP 200
+
+### Tratamento de exceções
+
+A estrutura try/catch foi utilizada para tratar
+falhas durante a leitura e interpretação do JSON.
+
+```javascript
+let dados;
+
+try {
+    dados = await request.json();
+} catch {
+    return Response.json({
+        mensagem: "JSON inválido."
+    }, {
+        status: 400
+    });
+}
+```
+
+Quando a interpretação do JSON falha, a API
+retorna uma resposta HTTP controlada, encerrando
+o processamento daquela requisição.
+
+Os detalhes internos da exceção não são
+expostos ao cliente.
+
+### Validação da estrutura
+
+Antes de acessar as propriedades recebidas,
+a API verifica se o conteúdo representa
+um objeto adequado para processamento.
+
+São rejeitados valores nulos, arrays e valores
+que não sejam objetos.
+
+Um JSON sintaticamente válido não representa
+necessariamente um objeto de cadastro válido.
+
+### Normalização dos dados
+
+As funções normalizarNome e normalizarEmail
+são executadas antes da validação.
+
+O nome tem os espaços desnecessários removidos.
+
+O e-mail tem os espaços externos removidos
+e é convertido para letras minúsculas.
+
+A senha permanece inalterada.
+
+### Regras de validação
+
+- Nome obrigatório e não vazio.
+- E-mail com formato válido.
+- Senha com pelo menos oito caracteres.
+
+A função validarUsuario retorna um objeto
+contendo os erros identificados.
+
+A quantidade de erros é verificada utilizando
+Object.keys(erros).length.
+
+Caso existam erros, a requisição é rejeitada.
+
+### Exemplo de resposta válida
+
+Status HTTP: 200 OK
+
+```json
+{
+    "mensagem": "Dados validados com sucesso!"
+}
+```
+
+O status 200 indica que os dados passaram
+pelas regras de validação atuais.
+
+Nenhum usuário foi persistido no banco de dados.
+
+### Exemplo de resposta inválida
+
+Status HTTP: 400 Bad Request
+
+```json
+{
+    "mensagem": "Dados inválidos.",
+    "erros": {
+        "email": "Informe um e-mail válido.",
+        "senha": "A senha deve ter pelo menos 8 caracteres."
+    }
+}
+```
+
+As respostas informam os campos inválidos
+sem retornar os valores sensíveis recebidos.
+
+### Validações realizadas
+
+| Experimento | Resultado | Status |
+| --- | --- | --- |
+| Dados válidos | HTTP 200 | Aprovado |
+| Campos ausentes | HTTP 400 | Aprovado |
+| E-mail inválido | HTTP 400 | Aprovado |
+| Senha curta | HTTP 400 | Aprovado |
+| Nome vazio | HTTP 400 | Aprovado |
+| JSON malformado | HTTP 400 | Aprovado |
+| JSON contendo null | HTTP 400 | Aprovado |
+| JSON contendo array | HTTP 400 | Aprovado |
+| Dados válidos após normalização | HTTP 200 | Aprovado |
+
+Os experimentos foram executados manualmente
+utilizando PowerShell e curl.exe como cliente HTTP.
+
+A transformação exata dos dados normalizados
+será verificada posteriormente nos testes unitários.
+
+### Reproduzir os experimentos
+
+Iniciar o servidor de desenvolvimento:
+
+```powershell
+npm run dev
+```
+
+Em outro terminal, criar a função de teste:
+
+```powershell
+function Testar-Api($json) {
+    $json | curl.exe -i -sS -X POST `
+        "http://localhost:3000/api/usuarios" `
+        -H "Content-Type: application/json" `
+        --data-binary "@-"
+}
+```
+
+Enviar uma requisição válida:
+
+```powershell
+Testar-Api '{"nome":"Maria Souza","email":"maria@example.com","senha":"senhaFicticia123"}'
+```
+
+Enviar uma requisição com campos ausentes:
+
+```powershell
+Testar-Api '{"nome":"Maria Souza"}'
+```
+
+Enviar um JSON malformado:
+
+```powershell
+Testar-Api '{nome: "Maria Souza"}'
+```
+
+Os dados utilizados nos experimentos são fictícios.
+
+### Decisões técnicas
+
+- Reutilizar funções puras de normalização e validação.
+- Validar os dados tanto no cliente quanto no servidor.
+- Tratar exceções durante a interpretação do JSON.
+- Verificar a estrutura antes de acessar propriedades.
+- Utilizar retorno antecipado para rejeitar requisições.
+- Não modificar a senha durante a normalização.
+- Não expor senhas ou detalhes internos nas respostas.
+- Manter a API independente do banco nesta etapa.
+
+### Conhecimentos desenvolvidos
+
+- Tratamento de exceções.
+- Estruturas try e catch.
+- Promises, async e await.
+- Escopo de variáveis.
+- Diferenças entre let e const.
+- Reutilização de funções.
+- Importação e exportação de módulos.
+- Operadores lógicos.
+- Verificação de tipos.
+- Condicionais.
+- Object.keys().
+- Retorno antecipado (early return).
+- Validação no servidor.
+- Fronteira de confiança entre cliente e servidor.
+- Respostas HTTP 200 e 400.
+
+### Limitações atuais
+
+A API ainda não realiza:
+
+- Integração com o PostgreSQL.
+- Persistência de usuários.
+- Verificação de e-mails duplicados no banco.
+- Geração segura de hashes de senhas.
+- Integração com o formulário.
+- Testes automatizados.
+
+### Próxima etapa
+
+Issue #14 — Definir respostas e códigos de status HTTP.
+
+Padronizar o contrato da API e definir o comportamento
+esperado para situações de sucesso, dados inválidos,
+conflitos e erros internos do servidor.
