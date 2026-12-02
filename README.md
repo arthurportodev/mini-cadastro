@@ -44,18 +44,18 @@ testar, versionar e manter sistemas de software.
 - React 19.3.0
 - Next.js 16.4.6 (App Router)
 - ESLint
+- PostgreSQL
+- SQL
+- Docker
+- Docker Compose
 - Git e GitHub
 - Visual Studio Code
 
 ### Tecnologias planejadas
 
-- PostgreSQL
-- Docker
+- Prisma ORM
 - Vitest
 - GitHub Actions
-
-As tecnologias serão introduzidas progressivamente,
-conforme a evolução do projeto.
 
 ## 4. Arquitetura planejada
 
@@ -294,7 +294,7 @@ O ciclo de desenvolvimento será:
 - [x] Documentar e validar o setup.
 - [x] Construir o formulário de cadastro.
 - [x] Implementar normalização e validação de dados.
-- [ ] Construir a API de cadastro.
+- [x] Construir a API de cadastro.
 - [x] Configurar o banco de dados.
 - [ ] Implementar a persistência dos dados.
 - [ ] Implementar testes automatizados.
@@ -712,3 +712,347 @@ Issue #14 — Definir respostas e códigos de status HTTP.
 Padronizar o contrato da API e definir o comportamento
 esperado para situações de sucesso, dados inválidos,
 conflitos e erros internos do servidor.
+
+## 18. Contrato da API e respostas HTTP — Issue #14
+
+### Objetivo
+
+Estabelecer um contrato consistente de comunicação
+entre cliente e servidor, padronizando as respostas
+da API e os códigos de status HTTP.
+
+### Endpoint
+
+| Propriedade | Valor |
+| --- | --- |
+| Método HTTP | POST |
+| Rota | /api/usuarios |
+| Content-Type | application/json |
+| Arquivo | app/api/usuarios/route.js |
+
+### Contrato de entrada
+
+A API espera receber um objeto JSON contendo
+os seguintes campos:
+
+| Campo | Tipo | Obrigatório |
+| --- | --- | --- |
+| nome | string | Sim |
+| email | string | Sim |
+| senha | string | Sim |
+
+Exemplo de requisição:
+
+```json
+{
+    "nome": "Maria Souza",
+    "email": "maria@example.com",
+    "senha": "senhaFicticia123"
+}
+```
+
+Os dados utilizados nos exemplos são fictícios.
+
+### Contrato de saída
+
+Todas as respostas construídas pelo Route Handler
+seguem a mesma estrutura JSON.
+
+| Propriedade | Tipo | Responsabilidade |
+| --- | --- | --- |
+| sucesso | boolean | Indicar o resultado da operação. |
+| codigo | string | Identificar programaticamente o resultado. |
+| mensagem | string | Apresentar uma informação compreensível. |
+| erros | object | Detalhar erros de validação dos campos. |
+
+O campo codigo permite identificar o resultado
+sem depender do conteúdo textual da mensagem.
+
+### Função criarResposta
+
+A construção das respostas HTTP foi centralizada
+em uma função auxiliar.
+
+```javascript
+function criarResposta(
+    status,
+    sucesso,
+    codigo,
+    mensagem,
+    erros = {}
+) {
+    return Response.json({
+        sucesso,
+        codigo,
+        mensagem,
+        erros
+    }, {
+        status
+    });
+}
+```
+
+Essa função centraliza a estrutura das respostas,
+reduz a repetição de código e facilita futuras
+alterações no contrato da API.
+
+O parâmetro erros possui um objeto vazio
+como valor padrão.
+
+### Códigos de status HTTP
+
+| Status | Significado | Situação |
+| --- | --- | --- |
+| 200 | OK | Dados validados com sucesso. |
+| 201 | Created | Reservado para cadastro persistido. |
+| 400 | Bad Request | Requisição ou dados inválidos. |
+| 405 | Method Not Allowed | Método HTTP não permitido. |
+| 409 | Conflict | Reservado para e-mail duplicado. |
+| 500 | Internal Server Error | Falha interna inesperada. |
+
+Os códigos 201 e 409 serão implementados
+durante a Milestone 5, após a integração
+com o banco de dados.
+
+O código 405 é tratado automaticamente
+pelo Next.js e não necessariamente segue
+o contrato JSON do Route Handler.
+
+### Códigos internos da aplicação
+
+| Código | HTTP | Significado |
+| --- | --- | --- |
+| DADOS_VALIDADOS | 200 | Dados aprovados na validação. |
+| JSON_INVALIDO | 400 | JSON sintaticamente inválido. |
+| FORMATO_INVALIDO | 400 | Estrutura incompatível. |
+| DADOS_INVALIDOS | 400 | Campos não atendem às regras. |
+| ERRO_INTERNO | 500 | Falha inesperada no processamento. |
+
+### Resposta de sucesso
+
+Status HTTP: 200 OK
+
+```json
+{
+    "sucesso": true,
+    "codigo": "DADOS_VALIDADOS",
+    "mensagem": "Dados validados com sucesso!",
+    "erros": {}
+}
+```
+
+O status 200 confirma a validação dos dados,
+mas não representa um cadastro persistido.
+
+### Resposta de validação
+
+Status HTTP: 400 Bad Request
+
+```json
+{
+    "sucesso": false,
+    "codigo": "DADOS_INVALIDOS",
+    "mensagem": "Dados inválidos.",
+    "erros": {
+        "email": "Informe um e-mail válido."
+    }
+}
+```
+
+### Resposta para JSON malformado
+
+Status HTTP: 400 Bad Request
+
+```json
+{
+    "sucesso": false,
+    "codigo": "JSON_INVALIDO",
+    "mensagem": "JSON inválido.",
+    "erros": {}
+}
+```
+
+### Resposta para estrutura inválida
+
+Status HTTP: 400 Bad Request
+
+```json
+{
+    "sucesso": false,
+    "codigo": "FORMATO_INVALIDO",
+    "mensagem": "Formato dos dados inválido.",
+    "erros": {}
+}
+```
+
+### Resposta de erro interno
+
+Status HTTP: 500 Internal Server Error
+
+```json
+{
+    "sucesso": false,
+    "codigo": "ERRO_INTERNO",
+    "mensagem": "Erro interno do servidor.",
+    "erros": {}
+}
+```
+
+Os detalhes internos da exceção não são
+retornados ao cliente.
+
+### Tratamento de exceções
+
+A API utiliza dois níveis de tratamento
+de exceções.
+
+O bloco interno trata erros de sintaxe
+durante a interpretação do JSON.
+
+O operador instanceof identifica se a exceção
+capturada é uma instância de SyntaxError.
+
+Quando a exceção não corresponde a um
+SyntaxError, ela é relançada utilizando throw.
+
+O bloco externo captura exceções inesperadas
+e retorna uma resposta HTTP 500 padronizada.
+
+### Fluxo de processamento
+
+    Requisição HTTP
+           |
+           v
+    Interpretar JSON
+           |
+           v
+    Validar estrutura
+           |
+           v
+    Normalizar dados
+           |
+           v
+    Validar dados
+           |
+           v
+    Construir resposta
+           |
+           v
+    HTTP 200 ou HTTP 400
+
+    Exceção inesperada
+           |
+           v
+    Tratamento externo
+           |
+           v
+    HTTP 500
+
+### Validações realizadas
+
+| Experimento | HTTP | Código da aplicação |
+| --- | --- | --- |
+| Dados válidos | 200 | DADOS_VALIDADOS |
+| Campos ausentes | 400 | DADOS_INVALIDOS |
+| E-mail inválido | 400 | DADOS_INVALIDOS |
+| Senha curta | 400 | DADOS_INVALIDOS |
+| Nome vazio | 400 | DADOS_INVALIDOS |
+| JSON malformado | 400 | JSON_INVALIDO |
+| Valor nulo | 400 | FORMATO_INVALIDO |
+| Array | 400 | FORMATO_INVALIDO |
+| Normalização | 200 | DADOS_VALIDADOS |
+| Erro interno simulado | 500 | ERRO_INTERNO |
+| Recuperação após simulação | 200 | DADOS_VALIDADOS |
+
+Os experimentos foram realizados manualmente
+utilizando PowerShell e curl.exe.
+
+### Simulação de falha interna
+
+Uma exceção foi introduzida temporariamente
+no código utilizando:
+
+```javascript
+throw new Error("Falha interna simulada.");
+```
+
+O objetivo foi verificar a propagação da exceção
+entre os blocos try/catch e o retorno
+da resposta HTTP 500.
+
+Após o experimento, a simulação foi removida
+e o funcionamento normal da API foi verificado
+novamente.
+
+Nenhuma simulação de erro permanece
+na implementação definitiva.
+
+### Segurança das respostas
+
+- Não retornar senhas.
+- Não retornar hashes de senhas.
+- Não retornar stack traces.
+- Não expor detalhes internos das exceções.
+- Não confiar exclusivamente na validação do cliente.
+- Não retornar valores sensíveis recebidos.
+
+### Decisões técnicas
+
+- Centralizar a construção das respostas.
+- Padronizar o formato JSON.
+- Utilizar códigos internos da aplicação.
+- Diferenciar erros de entrada e erros internos.
+- Reutilizar as funções existentes de validação.
+- Manter a API independente do banco nesta etapa.
+- Reservar HTTP 201 para persistência efetiva.
+- Reservar HTTP 409 para conflitos de unicidade.
+
+### Conhecimentos desenvolvidos
+
+- API Design.
+- Contratos de comunicação.
+- Categorias de status HTTP.
+- Funções auxiliares.
+- Composição de funções.
+- Parâmetros com valores padrão.
+- Propriedades abreviadas de objetos.
+- Abstração.
+- DRY — Don't Repeat Yourself.
+- Tratamento de exceções.
+- Blocos try/catch aninhados.
+- Operador instanceof.
+- Instrução throw.
+- Objetos Error.
+- Propagação de exceções.
+- Injeção controlada de falhas.
+- Testes manuais de regressão.
+
+### Limitações atuais
+
+A API ainda não realiza:
+
+- Integração com PostgreSQL.
+- Configuração do Prisma ORM.
+- Persistência de usuários.
+- Verificação de e-mails duplicados no banco.
+- Geração segura de hashes de senhas.
+- Integração com o formulário.
+- Testes automatizados.
+
+### Conclusão da Milestone 4
+
+A API de cadastro foi implementada,
+validada e documentada.
+
+O servidor está preparado para receber,
+interpretar, normalizar e validar dados,
+retornando respostas HTTP padronizadas.
+
+### Próxima etapa
+
+Milestone 5 — Prisma e persistência de dados.
+
+Integrar a aplicação ao PostgreSQL,
+implementar a modelagem utilizando Prisma,
+executar migrations e persistir usuários
+com segurança.
