@@ -325,3 +325,142 @@ A prioridade é desenvolver conhecimento, capacidade
 de resolução de problemas e autonomia.
 
 O projeto é o instrumento de aprendizado.
+
+## 16. API de cadastro — Issue #12
+
+### Objetivo
+
+Implementar o primeiro endpoint HTTP da aplicação,
+permitindo receber dados de cadastro em formato JSON
+e retornar uma resposta ao cliente.
+
+### Arquivo responsável
+
+app/api/usuarios/route.js
+
+### Endpoint
+
+- Método: POST
+- Rota: /api/usuarios
+- URL: http://localhost:3000/api/usuarios
+- Content-Type: application/json
+
+### Responsabilidades
+
+- Receber requisições HTTP.
+- Interpretar o corpo JSON.
+- Inspecionar o método HTTP.
+- Inspecionar o Content-Type.
+- Identificar os tipos dos campos recebidos.
+- Retornar uma resposta HTTP em formato JSON.
+- Evitar a exposição de senhas nos logs e respostas.
+
+### Exemplo de requisição
+
+```json
+{
+    "nome": "Maria Souza",
+    "email": "maria@example.com",
+    "senha": "senhaFicticia123"
+}
+```
+
+Os dados apresentados são exclusivamente fictícios.
+
+### Exemplo de resposta
+
+Status HTTP: 200 OK
+
+```json
+{
+    "mensagem": "Dados recebidos com sucesso!"
+}
+```
+
+O status 200 confirma o processamento da requisição,
+mas não representa um cadastro persistido no banco.
+
+### Testar o endpoint
+
+No primeiro terminal, iniciar a aplicação:
+
+```powershell
+npm run dev
+```
+
+No segundo terminal, preparar os dados:
+
+```powershell
+$dados = @{
+    nome = "Maria Souza"
+    email = "maria@example.com"
+    senha = "senhaFicticia123"
+} | ConvertTo-Json
+```
+
+Enviar a requisição:
+
+```powershell
+$resposta = Invoke-WebRequest `
+    -Uri "http://localhost:3000/api/usuarios" `
+    -Method POST `
+    -ContentType "application/json" `
+    -Body $dados `
+    -UseBasicParsing
+```
+
+Inspecionar a resposta:
+
+```powershell
+$resposta.StatusCode
+$resposta.Headers
+$resposta.Content
+```
+
+### Validações realizadas
+
+| Experimento | Resultado | Status |
+| --- | --- | --- |
+| POST com JSON válido | HTTP 200 | Aprovado |
+| Inspeção dos campos | Tipos identificados | Aprovado |
+| Inspeção da resposta | Status, headers e body | Aprovado |
+| GET pelo navegador | HTTP 405 | Aprovado |
+| POST com dados incompletos | HTTP 200 | Comportamento esperado nesta etapa |
+
+### Conhecimentos desenvolvidos
+
+- Arquitetura cliente-servidor.
+- API e endpoints.
+- Protocolo HTTP.
+- Métodos GET e POST.
+- Request e Response.
+- Headers e Body.
+- JSON e objetos JavaScript.
+- Serialização e desserialização.
+- Funções assíncronas.
+- Promises, async e await.
+- Route Handlers do Next.js.
+- Códigos de status HTTP.
+- Diferença entre console.log e return.
+
+### Limitações atuais
+
+O endpoint ainda não realiza:
+
+- Validação dos campos no servidor.
+- Tratamento de JSON malformado.
+- Integração com o PostgreSQL.
+- Geração de hashes de senhas.
+- Persistência de usuários.
+- Integração com o formulário.
+
+Uma requisição com campos ausentes ainda recebe
+HTTP 200, pois a validação não foi implementada.
+
+### Próxima etapa
+
+Issue #13 — Implementar validação dos dados recebidos.
+
+A API deverá verificar os dados no servidor,
+independentemente das validações realizadas
+no front-end.
