@@ -50,10 +50,10 @@ testar, versionar e manter sistemas de software.
 - Docker Compose
 - Git e GitHub
 - Visual Studio Code
+- Prisma ORM
 
 ### Tecnologias planejadas
 
-- Prisma ORM
 - Vitest
 - GitHub Actions
 
@@ -1056,3 +1056,291 @@ Integrar a aplicação ao PostgreSQL,
 implementar a modelagem utilizando Prisma,
 executar migrations e persistir usuários
 com segurança.
+
+## 19. Configuração do Prisma ORM — Issue #15
+
+### Objetivo
+
+Estabelecer a comunicação entre a aplicação JavaScript
+e o PostgreSQL utilizando Prisma ORM, adaptador
+e driver de banco de dados.
+
+### Dependências instaladas
+
+| Dependência | Versão | Responsabilidade |
+| --- | --- | --- |
+| prisma | 7.10.1 | Ferramenta de linha de comando |
+| @prisma/client | 7.10.1 | Cliente de acesso ao banco |
+| @prisma/adapter-pg | 7.10.1 | Adaptador PostgreSQL |
+| pg | 8.23.1 | Driver PostgreSQL |
+| dotenv | 18.0.10 | Carregamento de variáveis de ambiente |
+
+### Arquivos envolvidos
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| prisma/schema.prisma | Configuração e modelagem |
+| prisma7.config.ts | Configuração das ferramentas Prisma |
+| lib/prisma.js | Cliente reutilizável |
+| .env | Configuração privada da conexão |
+| .env.example | Exemplo da variável de ambiente |
+| .gitignore | Proteção de credenciais e arquivos gerados |
+| package.json | Dependências do projeto |
+| package-lock.json | Versionamento das dependências |
+
+### Arquitetura da conexão
+
+    JavaScript / Node.js
+            |
+            v
+       Prisma Client
+            |
+            v
+       PrismaPg
+            |
+            v
+       Driver pg
+            |
+            v
+       PostgreSQL
+
+### Configuração do ambiente
+
+O PostgreSQL executado no Docker durante
+a Milestone 3 foi reutilizado.
+
+| Propriedade | Valor |
+| --- | --- |
+| Host | 127.0.0.1 |
+| Porta externa | 5434 |
+| Porta interna | 5432 |
+| Banco | mini_cadastro |
+| Usuário | mini_cadastro |
+| Schema da aplicação | public |
+| Schema de exercícios | laboratorio_sql |
+
+A conexão é configurada utilizando a variável
+de ambiente DATABASE_URL.
+
+Exemplo sem credenciais reais:
+
+```dotenv
+DATABASE_URL="postgresql://mini_cadastro:SUA_SENHA@127.0.0.1:5434/mini_cadastro?schema=public"
+```
+
+Os arquivos .env da aplicação e da infraestrutura
+não devem ser versionados.
+
+### Reproduzir a configuração
+
+Instalar as dependências:
+
+```powershell
+npm ci
+```
+
+Configurar os arquivos .env da raiz e da
+infraestrutura conforme seus arquivos de exemplo.
+
+Iniciar o PostgreSQL:
+
+```powershell
+docker compose -f infra/compose.yaml --env-file infra/.env up -d
+```
+
+Validar o schema:
+
+```powershell
+npx prisma validate
+```
+
+Gerar o Prisma Client:
+
+```powershell
+npx prisma generate
+```
+
+Testar a conexão pelo Prisma CLI:
+
+```powershell
+"SELECT 1;" | npx prisma db execute --stdin
+```
+
+### Geração do Prisma Client
+
+O comando prisma generate produz o cliente
+personalizado com base no schema.prisma.
+
+Os arquivos são gerados no diretório:
+
+generated/prisma/
+
+A geração do cliente não cria tabelas
+nem modifica a estrutura do banco de dados.
+
+O diretório gerado não é versionado e deve
+ser recriado ao configurar um novo ambiente
+ou alterar o schema.
+
+### Cliente reutilizável
+
+O arquivo lib/prisma.js centraliza a criação
+e disponibilização do Prisma Client.
+
+A implementação utiliza:
+
+- Variáveis de ambiente.
+- Validação da configuração.
+- Adaptador PrismaPg.
+- Instanciação do Prisma Client.
+- Reutilização da instância com globalThis.
+- Exportação do cliente para outros módulos.
+
+A reutilização da instância ajuda a evitar
+a criação desnecessária de clientes e pools
+de conexões durante o desenvolvimento.
+
+### Separação dos schemas
+
+O schema laboratorio_sql permanece destinado
+aos exercícios realizados manualmente.
+
+O schema public será utilizado pelas tabelas
+gerenciadas pela aplicação.
+
+O modelo Usuario foi declarado inicialmente
+para permitir a geração do Prisma Client.
+
+A criação da tabela por migration será
+realizada na Issue #16.
+
+### Experimento de conexão
+
+Foi criado temporariamente o endpoint:
+
+GET /api/teste-banco
+
+A consulta foi executada pelo Prisma Client
+utilizando o método $queryRaw.
+
+```sql
+SELECT
+    1 AS conectado,
+    current_database() AS banco,
+    current_schema() AS schema;
+```
+
+Resultado obtido:
+
+```json
+{
+    "sucesso": true,
+    "mensagem": "Banco conectado com sucesso!",
+    "resultado": [
+        {
+            "conectado": 1,
+            "banco": "mini_cadastro",
+            "schema": "public"
+        }
+    ]
+}
+```
+
+### Experimento de indisponibilidade
+
+O PostgreSQL foi interrompido temporariamente
+para verificar o tratamento de exceções.
+
+```powershell
+docker compose -f infra/compose.yaml --env-file infra/.env stop postgres
+```
+
+A aplicação retornou HTTP 500:
+
+```json
+{
+    "sucesso": false,
+    "mensagem": "Falha na conexão com o banco."
+}
+```
+
+Após iniciar novamente o PostgreSQL:
+
+```powershell
+docker compose -f infra/compose.yaml --env-file infra/.env start postgres
+```
+
+A comunicação foi restabelecida e a API
+voltou a retornar HTTP 200.
+
+O endpoint temporário foi removido após
+a conclusão dos experimentos.
+
+### Validações realizadas
+
+| Experimento | Resultado |
+| --- | --- |
+| Instalação das dependências | Aprovado |
+| Compatibilidade das versões Prisma | Aprovado |
+| Validação do schema | Aprovado |
+| Conexão pelo Prisma CLI | Aprovado |
+| Geração do Prisma Client | Aprovado |
+| Consulta pelo código JavaScript | HTTP 200 |
+| Identificação do banco e schema | Aprovado |
+| Indisponibilidade do banco | HTTP 500 |
+| Recuperação da conexão | HTTP 200 |
+
+### Segurança e pendências
+
+As credenciais são mantidas em arquivos
+de ambiente ignorados pelo Git.
+
+A instalação das dependências apresentou
+quatro vulnerabilidades conhecidas:
+
+- Três de gravidade alta.
+- Uma de gravidade crítica.
+
+A investigação foi adiada nesta etapa
+em razão do caráter didático e local
+do projeto.
+
+As vulnerabilidades e os avisos de execução
+de scripts do npm deverão ser avaliados
+antes de qualquer utilização em produção.
+
+### Conhecimentos desenvolvidos
+
+- Object-Relational Mapping (ORM).
+- Drivers de banco de dados.
+- Adaptadores.
+- Strings de conexão.
+- Variáveis de ambiente.
+- Gerenciamento de dependências.
+- Prisma CLI.
+- Prisma Client.
+- Geração de código.
+- Instanciação de objetos.
+- Operador new.
+- Objeto globalThis.
+- Reutilização de instâncias.
+- Pool de conexões.
+- Consultas SQL com $queryRaw.
+- Operações assíncronas.
+- Tratamento de exceções do banco.
+- Indisponibilidade e recuperação de serviços.
+- Separação de responsabilidades.
+
+### Limitações atuais
+
+- Nenhuma migration foi executada nesta etapa.
+- Nenhum usuário foi persistido pela aplicação.
+- O endpoint de cadastro ainda não utiliza Prisma.
+- O formulário ainda não está integrado à API.
+
+### Próxima etapa
+
+Issue #16 — Criar o modelo e a migração de usuários.
+
+Aprofundar a modelagem de dados, gerar a primeira
+migration e criar a tabela de usuários no PostgreSQL.
