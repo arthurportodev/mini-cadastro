@@ -41,5 +41,8 @@ yarn-error.log*
 next-env.d.ts
 
 # Credenciais locais do PostgreSQL
+/.env
+!/.env.example
 /infra/.env
 !/infra/.env.example
+/generated/prisma
