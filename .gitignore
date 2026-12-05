@@ -46,3 +46,8 @@ next-env.d.ts
 /infra/.env
 !/infra/.env.example
 /generated/prisma
+
+/.agents
+/.claude
+/.windsurf
+/skills-lock.json
