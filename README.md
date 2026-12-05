@@ -1344,3 +1344,291 @@ Issue #16 — Criar o modelo e a migração de usuários.
 
 Aprofundar a modelagem de dados, gerar a primeira
 migration e criar a tabela de usuários no PostgreSQL.
+
+## 20. Modelagem e migration de usuários — Issue #16
+
+### Objetivo
+
+Criar a estrutura de armazenamento dos usuários
+da aplicação utilizando Prisma Migrate, garantindo
+integridade, versionamento e reprodutibilidade
+da estrutura do banco de dados.
+
+### Modelo Usuario
+
+```prisma
+model Usuario {
+    id        Int    @id @default(autoincrement())
+    nome      String
+    email     String @unique
+    senhaHash String
+}
+```
+
+### Estrutura do modelo
+
+| Campo | Tipo | Responsabilidade |
+| --- | --- | --- |
+| id | Int | Identificador único |
+| nome | String | Nome do usuário |
+| email | String | E-mail único |
+| senhaHash | String | Armazenamento do hash da senha |
+
+Todos os campos são obrigatórios.
+
+O identificador é gerado automaticamente
+pelo PostgreSQL.
+
+O e-mail possui uma restrição de unicidade.
+
+### Geração da migration
+
+A migration inicial foi gerada utilizando:
+
+```powershell
+npx prisma migrate dev --name criar_tabela_usuarios --create-only
+```
+
+O parâmetro create-only permitiu gerar e analisar
+o SQL antes de aplicar a alteração ao banco.
+
+### Estrutura dos arquivos
+
+    prisma/
+    ├── schema.prisma
+    └── migrations/
+        ├── 20261205085843_criar_tabela_usuarios/
+        │   └── migration.sql
+        └── migration_lock.toml
+
+### SQL gerado
+
+```sql
+-- CreateTable
+CREATE TABLE "Usuario" (
+    "id" SERIAL NOT NULL,
+    "nome" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "senhaHash" TEXT NOT NULL,
+
+    CONSTRAINT "Usuario_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Usuario_email_key"
+ON "Usuario"("email");
+```
+
+### Aplicação da migration
+
+```powershell
+npx prisma migrate dev
+```
+
+Verificação do estado das migrations:
+
+```powershell
+npx prisma migrate status
+```
+
+Geração do Prisma Client:
+
+```powershell
+npx prisma generate
+```
+
+### Responsabilidades dos arquivos
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| schema.prisma | Descrever a estrutura desejada |
+| migration.sql | Definir as alterações SQL |
+| migration_lock.toml | Registrar o provedor do banco |
+| prisma7.config.ts | Configurar as ferramentas Prisma |
+| lib/prisma.js | Disponibilizar o cliente |
+| generated/prisma/ | Armazenar o código gerado |
+
+Os arquivos de migration são versionados.
+
+Os arquivos gerados do Prisma Client
+não são versionados.
+
+### Shadow database
+
+O Prisma Migrate utiliza um banco auxiliar
+para reproduzir o histórico de migrations,
+identificar divergências estruturais e
+analisar as alterações durante o desenvolvimento.
+
+Esse banco auxiliar não deve ser confundido
+com o banco de desenvolvimento ou com o banco
+criado manualmente para os experimentos.
+
+### Histórico de migrations
+
+O Prisma mantém a tabela _prisma_migrations
+para registrar as migrations executadas.
+
+Consulta de verificação:
+
+```sql
+SELECT
+    migration_name,
+    started_at,
+    finished_at,
+    applied_steps_count,
+    rolled_back_at
+FROM public._prisma_migrations;
+```
+
+Essa tabela não deve ser modificada manualmente.
+
+### Organização dos schemas
+
+| Schema | Tabela | Finalidade |
+| --- | --- | --- |
+| laboratorio_sql | usuarios | Exercícios SQL |
+| public | Usuario | Usuários da aplicação |
+| public | _prisma_migrations | Histórico de migrations |
+
+A estrutura dos exercícios da Milestone 3
+permanece separada da estrutura da aplicação.
+
+### Experimento de reprodutibilidade
+
+Foi criado um banco separado denominado:
+
+mini_cadastro_migration_teste
+
+A conexão foi direcionada temporariamente
+ao banco de testes, sem modificar o arquivo
+.env original.
+
+A migration existente foi aplicada utilizando:
+
+```powershell
+npx prisma migrate deploy
+```
+
+A reprodução foi verificada utilizando:
+
+```powershell
+npx prisma migrate status
+```
+
+Consulta realizada no pgAdmin:
+
+```sql
+SELECT
+    table_schema,
+    table_name
+FROM information_schema.tables
+WHERE table_schema = 'public'
+ORDER BY table_name;
+```
+
+Foram identificadas as tabelas Usuario
+e _prisma_migrations no banco de testes.
+
+### Diferença entre os comandos
+
+| Comando | Responsabilidade |
+| --- | --- |
+| prisma validate | Validar o schema |
+| prisma generate | Gerar o Prisma Client |
+| prisma migrate dev | Desenvolver e aplicar migrations |
+| prisma migrate deploy | Aplicar migrations existentes |
+| prisma migrate status | Verificar o estado das migrations |
+
+### Experimento de unicidade
+
+Foi inserido um usuário fictício
+no banco separado de testes.
+
+Posteriormente, foi realizada outra
+tentativa de inserção utilizando
+o mesmo endereço de e-mail.
+
+O PostgreSQL rejeitou a operação.
+
+Resultado:
+
+    SQLSTATE: 23505
+    duplicate key value violates unique constraint
+    "Usuario_email_key"
+
+A consulta de contagem retornou apenas
+um usuário, comprovando a rejeição
+da segunda inserção.
+
+Os registros experimentais foram removidos
+após a conclusão dos testes.
+
+A conexão original com o banco
+mini_cadastro foi restaurada.
+
+### Validações realizadas
+
+| Experimento | Resultado |
+| --- | --- |
+| Validação do schema | Aprovado |
+| Geração da migration | Aprovado |
+| Inspeção do SQL gerado | Aprovado |
+| Aplicação da migration | Aprovado |
+| Inspeção da tabela | Aprovado |
+| Inspeção dos índices | Aprovado |
+| Inspeção do histórico | Aprovado |
+| Reprodução em banco separado | Aprovado |
+| Rejeição de e-mail duplicado | SQLSTATE 23505 |
+| Contagem após tentativa duplicada | 1 registro |
+| Limpeza dos registros experimentais | Concluída |
+| Restauração da conexão original | Concluída |
+
+### Decisões técnicas
+
+- Utilizar migrations para controlar a estrutura.
+- Inspecionar o SQL antes de aplicar alterações.
+- Versionar os arquivos de migration.
+- Manter os exercícios SQL separados da aplicação.
+- Garantir a unicidade do e-mail no PostgreSQL.
+- Utilizar um banco separado para experimentos.
+- Evitar operações destrutivas no banco original.
+- Não armazenar senhas reais em texto puro.
+
+### Conhecimentos desenvolvidos
+
+- Modelagem de dados.
+- Entidades e atributos.
+- Prisma Schema Language.
+- Tipos de dados.
+- Chaves primárias.
+- Restrições de integridade.
+- Índices de banco de dados.
+- Unique Index.
+- SERIAL e sequências.
+- Migrations.
+- Shadow database.
+- Versionamento da estrutura do banco.
+- Histórico de migrations.
+- Reprodutibilidade de ambientes.
+- Isolamento de bancos de dados.
+- SQLSTATE.
+- Testes negativos.
+- Inspeção de metadados do PostgreSQL.
+
+### Limitações atuais
+
+- A API ainda não realiza a persistência de usuários.
+- O hash de senha ainda não foi implementado.
+- A API ainda não trata conflitos de e-mail.
+- O formulário ainda não está integrado à API.
+
+### Próxima etapa
+
+Issue #17 — Implementar hash de senha
+e cadastro no banco.
+
+Integrar o endpoint POST /api/usuarios
+ao Prisma Client, persistir usuários
+no PostgreSQL e tratar conflitos
+de unicidade.
