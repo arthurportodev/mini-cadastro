@@ -7,30 +7,49 @@ import {
     validarUsuario
 } from "../../../lib/validacao";
 
+import {
+    gerarHashSenha
+} from "../../../lib/senha";
+
+import prisma from "../../../lib/prisma";
+
+import {
+    Prisma
+} from "../../../generated/prisma/client";
+
+export const runtime = "nodejs";
+
 function criarResposta(
     status,
     sucesso,
     codigo,
     mensagem,
-    erros = {}
+    erros = {},
+    dados = null
 ) {
     return Response.json({
         sucesso,
         codigo,
         mensagem,
-        erros
+        erros,
+        dados
     }, {
         status
     });
 }
 
 export async function POST(request) {
+
     try {
+
         let dados;
 
         try {
+
             dados = await request.json();
+
         } catch (erro) {
+
             if (erro instanceof SyntaxError) {
                 return criarResposta(
                     400,
@@ -74,18 +93,56 @@ export async function POST(request) {
             );
         }
 
-        return criarResposta(
-            200,
-            true,
-            "DADOS_VALIDADOS",
-            "Dados validados com sucesso!"
+        const senhaHash = await gerarHashSenha(
+            usuario.senha
         );
-    } catch {
+
+        const usuarioCriado = await prisma.usuario.create({
+            data: {
+                nome: usuario.nome,
+                email: usuario.email,
+                senhaHash: senhaHash
+            },
+            select: {
+                id: true,
+                nome: true,
+                email: true
+            }
+        });
+
+        return criarResposta(
+            201,
+            true,
+            "USUARIO_CRIADO",
+            "Usuário cadastrado com sucesso!",
+            {},
+            usuarioCriado
+        );
+
+    } catch (erro) {
+
+        if (
+            erro instanceof Prisma.PrismaClientKnownRequestError &&
+            erro.code === "P2002"
+        ) {
+            return criarResposta(
+                409,
+                false,
+                "EMAIL_DUPLICADO",
+                "Este e-mail já está cadastrado.",
+                {
+                    email: "Este e-mail já está cadastrado."
+                }
+            );
+        }
+
         return criarResposta(
             500,
             false,
             "ERRO_INTERNO",
             "Erro interno do servidor."
         );
+
     }
+
 }

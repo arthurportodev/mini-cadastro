@@ -51,6 +51,7 @@ testar, versionar e manter sistemas de software.
 - Git e GitHub
 - Visual Studio Code
 - Prisma ORM
+- Argon (Argon2id)
 
 ### Tecnologias planejadas
 
@@ -296,7 +297,7 @@ O ciclo de desenvolvimento será:
 - [x] Implementar normalização e validação de dados.
 - [x] Construir a API de cadastro.
 - [x] Configurar o banco de dados.
-- [ ] Implementar a persistência dos dados.
+- [x] Implementar a persistência dos dados.
 - [ ] Implementar testes automatizados.
 - [ ] Configurar integração contínua.
 
@@ -1632,3 +1633,372 @@ Integrar o endpoint POST /api/usuarios
 ao Prisma Client, persistir usuários
 no PostgreSQL e tratar conflitos
 de unicidade.
+
+## 21. Hash de senha e persistência — Issue #17
+
+### Objetivo
+
+Implementar a persistência de usuários no PostgreSQL
+através da API de cadastro, utilizando Prisma Client
+e hash seguro de senhas.
+
+### Dependência instalada
+
+| Dependência | Versão | Responsabilidade |
+| --- | --- | --- |
+| argon2 | 0.45.2 | Geração e verificação de hashes de senhas |
+
+### Arquivos trabalhados
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| lib/senha.js | Geração do hash da senha |
+| lib/prisma.js | Cliente reutilizável de acesso ao banco |
+| app/api/usuarios/route.js | Processamento e persistência |
+| package.json | Registro da nova dependência |
+| package-lock.json | Versionamento das dependências |
+
+O cliente Prisma implementado na Issue #15
+foi reutilizado nesta tarefa.
+
+### Hash de senha
+
+Foi utilizado o algoritmo Argon2id para proteger
+as senhas antes da persistência.
+
+A geração do hash foi centralizada na função
+gerarHashSenha(), localizada em lib/senha.js.
+
+```javascript
+import argon2 from "argon2";
+
+export async function gerarHashSenha(senha) {
+
+    return await argon2.hash(senha, {
+        type: argon2.argon2id,
+        memoryCost: 19456,
+        timeCost: 2,
+        parallelism: 1
+    });
+
+}
+```
+
+### Configuração do Argon2id
+
+| Parâmetro | Valor |
+| --- | --- |
+| Algoritmo | Argon2id |
+| Custo de memória | 19456 KiB |
+| Iterações | 2 |
+| Paralelismo | 1 |
+
+O salt é gerado automaticamente pela biblioteca.
+
+### Experimentos de hash
+
+| Experimento | Resultado |
+| --- | --- |
+| Hashes diferentes para a mesma senha | true |
+| Hash diferente da senha original | true |
+| Identificação do algoritmo Argon2id | true |
+| Verificação de senha correta | true |
+| Verificação de senha incorreta | false |
+
+Os experimentos foram realizados isoladamente,
+antes da integração com a API.
+
+### Fluxo de processamento
+
+    Requisição HTTP POST
+            |
+            v
+    Interpretar JSON
+            |
+            v
+    Normalizar dados
+            |
+            v
+    Validar dados
+            |
+            v
+    Gerar hash da senha
+            |
+            v
+    Prisma Client
+            |
+            v
+    PostgreSQL
+            |
+            v
+    HTTP 201 Created
+
+### Persistência de usuários
+
+A inserção dos registros é realizada utilizando
+o método create() do Prisma Client.
+
+```javascript
+const senhaHash = await gerarHashSenha(usuario.senha);
+
+const usuarioCriado = await prisma.usuario.create({
+    data: {
+        nome: usuario.nome,
+        email: usuario.email,
+        senhaHash: senhaHash
+    },
+    select: {
+        id: true,
+        nome: true,
+        email: true
+    }
+});
+```
+
+O objeto data determina os campos armazenados.
+
+O objeto select determina os campos retornados
+pela operação do Prisma.
+
+A senha original e seu hash não são retornados
+ao cliente.
+
+### Evolução do contrato da API
+
+| Propriedade | Tipo | Responsabilidade |
+| --- | --- | --- |
+| sucesso | boolean | Resultado da operação |
+| codigo | string | Identificação do resultado |
+| mensagem | string | Informação ao cliente |
+| erros | object | Detalhamento da validação |
+| dados | object ou null | Resultado da operação |
+
+A propriedade dados foi acrescentada ao contrato
+para transportar os campos do usuário cadastrado.
+
+### Resposta de cadastro
+
+Status HTTP: 201 Created
+
+```json
+{
+    "sucesso": true,
+    "codigo": "USUARIO_CRIADO",
+    "mensagem": "Usuário cadastrado com sucesso!",
+    "erros": {},
+    "dados": {
+        "id": 1,
+        "nome": "Maria Souza",
+        "email": "maria.issue17@example.com"
+    }
+}
+```
+
+### Tratamento de unicidade
+
+O PostgreSQL garante a unicidade do e-mail
+através do índice Usuario_email_key.
+
+A API identifica a violação de unicidade
+utilizando a classe PrismaClientKnownRequestError
+e o código P2002.
+
+```javascript
+if (
+    erro instanceof Prisma.PrismaClientKnownRequestError &&
+    erro.code === "P2002"
+) {
+    return criarResposta(
+        409,
+        false,
+        "EMAIL_DUPLICADO",
+        "Este e-mail já está cadastrado.",
+        {
+            email: "Este e-mail já está cadastrado."
+        }
+    );
+}
+```
+
+### Relação entre os códigos de erro
+
+| Camada | Código | Significado |
+| --- | --- | --- |
+| PostgreSQL | 23505 | Violação de unicidade |
+| Prisma | P2002 | Violação de restrição única |
+| HTTP | 409 | Conflito |
+
+### Resposta de conflito
+
+Status HTTP: 409 Conflict
+
+```json
+{
+    "sucesso": false,
+    "codigo": "EMAIL_DUPLICADO",
+    "mensagem": "Este e-mail já está cadastrado.",
+    "erros": {
+        "email": "Este e-mail já está cadastrado."
+    },
+    "dados": null
+}
+```
+
+### Códigos HTTP implementados
+
+| HTTP | Código da aplicação |
+| --- | --- |
+| 201 | USUARIO_CRIADO |
+| 400 | DADOS_INVALIDOS |
+| 400 | JSON_INVALIDO |
+| 400 | FORMATO_INVALIDO |
+| 409 | EMAIL_DUPLICADO |
+| 500 | ERRO_INTERNO |
+
+### Experimento de indisponibilidade
+
+O PostgreSQL foi interrompido temporariamente
+durante uma tentativa de cadastro.
+
+```powershell
+docker compose -f infra/compose.yaml --env-file infra/.env stop postgres
+```
+
+A API retornou HTTP 500, sem expor informações
+internas da exceção.
+
+Após iniciar novamente o PostgreSQL:
+
+```powershell
+docker compose -f infra/compose.yaml --env-file infra/.env start postgres
+```
+
+A comunicação foi restabelecida e uma nova
+requisição retornou HTTP 201.
+
+### Verificação do armazenamento
+
+A persistência foi verificada utilizando o pgAdmin.
+
+```sql
+SELECT
+    id,
+    nome,
+    email,
+    "senhaHash" LIKE '$argon2id$%' AS hash_argon2id,
+    "senhaHash" <> 'senhaFicticia123' AS diferente_da_senha
+FROM public."Usuario"
+WHERE email = 'maria.issue17@example.com';
+```
+
+As duas verificações retornaram true.
+
+A consulta demonstrou que o valor armazenado
+possui o formato esperado do Argon2id e é
+diferente da senha original.
+
+### Validações realizadas
+
+| Experimento | Resultado |
+| --- | --- |
+| Geração e verificação do hash | Aprovado |
+| Cadastro válido | HTTP 201 |
+| E-mail duplicado | HTTP 409 |
+| Dados inválidos | HTTP 400 |
+| Unicidade no PostgreSQL | Aprovado |
+| Verificação do hash armazenado | Aprovado |
+| Indisponibilidade do banco | HTTP 500 |
+| Recuperação da conexão | HTTP 201 |
+| JSON malformado | HTTP 400 |
+| Duplicidade após normalização | HTTP 409 |
+| Limpeza dos registros experimentais | Concluída |
+
+### Debugging
+
+Durante os experimentos, a tentativa de cadastro
+duplicado retornou inicialmente HTTP 500.
+
+Foi identificado o uso incorreto da classe
+PrismaClientUnknownRequestError.
+
+A correção utilizou PrismaClientKnownRequestError
+para identificar adequadamente o erro P2002.
+
+Também foram corrigidos os argumentos da função
+criarResposta() na resposta de conflito.
+
+Após as correções, o endpoint retornou HTTP 409
+e a unicidade foi confirmada no PostgreSQL.
+
+### Decisões técnicas
+
+- Utilizar Argon2id para o hash de senhas.
+- Separar a geração de hash da lógica da API.
+- Reutilizar o Prisma Client existente.
+- Validar os dados antes da persistência.
+- Garantir a unicidade no próprio PostgreSQL.
+- Retornar HTTP 201 somente após a persistência.
+- Retornar HTTP 409 em conflitos de e-mail.
+- Selecionar explicitamente os campos retornados.
+- Não retornar senhas ou hashes.
+- Não expor detalhes internos das exceções.
+- Preservar o modelo de dados existente.
+
+### Segurança e pendências
+
+A instalação do Argon2 apresentou avisos do npm
+relacionados à auditoria de dependências
+e às permissões de scripts de instalação.
+
+Foram reportadas cinco vulnerabilidades:
+
+- Uma de gravidade baixa.
+- Três de gravidade alta.
+- Uma de gravidade crítica.
+
+A investigação permanece pendente.
+
+O projeto continua destinado ao aprendizado local.
+Essas pendências deverão ser avaliadas antes de
+qualquer utilização em produção.
+
+### Conhecimentos desenvolvidos
+
+- Hash de senhas.
+- Criptografia versus hash.
+- Codificação de dados.
+- Salt.
+- Argon2id.
+- Custo computacional.
+- Funções assíncronas.
+- Importação e exportação de módulos.
+- Operações CRUD.
+- Prisma Client.
+- Método create().
+- Propriedades data e select.
+- Persistência de dados.
+- Restrições de unicidade.
+- Tratamento de exceções.
+- Operador instanceof.
+- Erros conhecidos do Prisma.
+- HTTP 201, 409 e 500.
+- Segurança das respostas.
+- Debugging.
+- Recuperação após indisponibilidade.
+- Testes de regressão.
+
+### Limitações atuais
+
+- O formulário ainda não está integrado à API.
+- Não existe implementação de login.
+- Não existe implementação de autenticação.
+- Os testes ainda são predominantemente manuais.
+
+### Próxima etapa
+
+Issue #18 — Integrar o formulário com a API.
+
+Utilizar fetch() para conectar o front-end
+ao endpoint POST /api/usuarios, tratar
+as respostas HTTP e concluir a integração
+entre todas as camadas da aplicação.
