@@ -19,9 +19,14 @@ export default function CadastroForm() {
 
     const [erros, setErros] = useState({});
     const [mensagem, setMensagem] = useState("");
+    const [enviando , setEnviando] = useState(false);
 
-    function capturarDados(event) {
+    async function capturarDados(event) {
         event.preventDefault();
+
+        if (enviando) {
+            return;
+        }
 
         setMensagem("");
 
@@ -43,7 +48,47 @@ export default function CadastroForm() {
         setNome(usuario.nome);
         setEmail(usuario.email);
 
-        setMensagem("Dados validados com sucesso!");
+        setEnviando(true);
+
+        try {
+            const resposta = await fetch("/api/usuarios", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(usuario)
+            });
+
+            const resultado = await resposta.json();
+            
+            if (!resposta.ok) {
+                if (resposta.status === 400 || resposta.status === 409) {
+                    setErros(resultado.erros ?? {});
+                    setMensagem(resultado.mensagem);
+                } else {
+                    setMensagem("Não foi possível realizar o cadastro.");
+                }
+
+                return;
+            }
+
+            if (resposta.status !== 201 || resultado.sucesso !== true) {
+                setMensagem("Resposta inesperada do servidor");
+                return;
+            }
+
+            setMensagem(resultado.mensagem);
+
+            setNome("");
+            setEmail("");
+            setSenha("");
+            setErros({});
+
+        } catch {
+            setMensagem("Não foi possível comunicar com o servidor.");
+        } finally {
+            setEnviando(false);
+        }
     }
 
     return (
@@ -67,6 +112,7 @@ export default function CadastroForm() {
                     autoComplete="name"
                     value={nome}
                     required
+                    disabled={enviando}
                     onChange={(event) => setNome(event.target.value)}
                     aria-invalid={Boolean(erros.nome)}
                     aria-describedby={erros.nome ? "erro-nome" : undefined}
@@ -90,6 +136,7 @@ export default function CadastroForm() {
                     autoComplete="email"
                     value={email}
                     required
+                    disabled={enviando}
                     onChange={(event) => setEmail(event.target.value)}
                     aria-invalid={Boolean(erros.email)}
                     aria-describedby={erros.email ? "erro-email" : undefined}
@@ -113,6 +160,7 @@ export default function CadastroForm() {
                     autoComplete="new-password"
                     value={senha}
                     required
+                    disabled={enviando}
                     onChange={(event) => setSenha(event.target.value)}
                     aria-invalid={Boolean(erros.senha)}
                     aria-describedby={erros.senha ? "erro-senha" : undefined}
@@ -128,8 +176,9 @@ export default function CadastroForm() {
             <button
                 type="submit"
                 className={styles.botao}
+                disabled={enviando}
             >
-                Cadastrar
+                {enviando ? "Cadastrando..." : "Cadastrar"}
             </button>
 
             <p role="status">{mensagem}</p>
