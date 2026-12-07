@@ -51,7 +51,7 @@ testar, versionar e manter sistemas de software.
 - Git e GitHub
 - Visual Studio Code
 - Prisma ORM
-- Argon (Argon2id)
+- Argon2 (Argon2id)
 
 ### Tecnologias planejadas
 
@@ -298,6 +298,9 @@ O ciclo de desenvolvimento será:
 - [x] Construir a API de cadastro.
 - [x] Configurar o banco de dados.
 - [x] Implementar a persistência dos dados.
+- [X] Integrar o formulário com a API.
+- [x] Implementar o tratamento das respostas HTTP no front-end.
+- [x] Validar o fluxo completo de cadastro
 - [ ] Implementar testes automatizados.
 - [ ] Configurar integração contínua.
 
@@ -2002,3 +2005,353 @@ Utilizar fetch() para conectar o front-end
 ao endpoint POST /api/usuarios, tratar
 as respostas HTTP e concluir a integração
 entre todas as camadas da aplicação.
+
+## 22. Integração do formulário com a API — Issue #18
+
+### Objetivo
+
+Integrar o formulário de cadastro à API real,
+permitindo que os dados fornecidos pelo usuário
+sejam processados e persistidos no PostgreSQL.
+
+Esta tarefa conclui a integração entre front-end,
+back-end e banco de dados.
+
+### Arquivo trabalhado
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| components/CadastroForm.js | Captura, validação, envio dos dados e tratamento das respostas |
+
+Os módulos de normalização, validação, hash de senha
+e acesso ao banco foram reutilizados.
+
+Não foram necessárias novas dependências,
+alterações no modelo de dados ou migrations.
+
+### Estado de envio
+
+Foi implementado um novo estado para controlar
+o processamento das requisições.
+
+```javascript
+const [enviando, setEnviando] = useState(false);
+```
+
+| Valor | Significado |
+| --- | --- |
+| false | Nenhum envio em andamento |
+| true | Requisição em processamento |
+
+Durante o envio, os campos e o botão de cadastro
+permanecem desabilitados.
+
+O botão apresenta a mensagem Cadastrando...
+enquanto aguarda o resultado da operação.
+
+### Função assíncrona
+
+A função capturarDados() foi transformada
+em uma função assíncrona.
+
+```javascript
+async function capturarDados(event)
+```
+
+Essa alteração permite utilizar await para
+aguardar as operações assíncronas relacionadas
+à comunicação HTTP.
+
+### Integração utilizando Fetch API
+
+```javascript
+const resposta = await fetch("/api/usuarios", {
+    method: "POST",
+    headers: {
+        "Content-Type": "application/json"
+    },
+    body: JSON.stringify(usuario)
+});
+
+const resultado = await resposta.json();
+```
+
+### Responsabilidades do fetch
+
+| Elemento | Responsabilidade |
+| --- | --- |
+| fetch() | Realizar a requisição HTTP |
+| method | Definir o método HTTP |
+| headers | Definir os cabeçalhos |
+| body | Transportar os dados |
+| JSON.stringify() | Serializar o objeto JavaScript |
+| await | Aguardar operações assíncronas |
+| resposta.json() | Interpretar o corpo JSON |
+
+### Serialização e desserialização
+
+| Método | Transformação |
+| --- | --- |
+| JSON.stringify() | Objeto JavaScript para texto JSON |
+| request.json() | Corpo JSON para valor JavaScript |
+| Response.json() | Valor JavaScript para resposta HTTP |
+| resposta.json() | Resposta JSON para valor JavaScript |
+
+### Tratamento das respostas HTTP
+
+A propriedade resposta.ok permite identificar
+se o status HTTP está entre 200 e 299.
+
+A propriedade resposta.status permite identificar
+o código HTTP recebido.
+
+| HTTP | Comportamento da interface |
+| --- | --- |
+| 201 | Exibir sucesso e limpar os campos |
+| 400 | Exibir erros de validação |
+| 409 | Exibir conflito de e-mail |
+| 500 | Exibir mensagem genérica de falha |
+
+O fetch não rejeita automaticamente sua Promise
+ao receber respostas HTTP 400, 409 ou 500.
+
+Essas respostas precisam ser tratadas
+explicitamente pela aplicação.
+
+### Tratamento de exceções
+
+Foi utilizado o mecanismo try/catch/finally
+para tratar as operações assíncronas.
+
+| Bloco | Responsabilidade |
+| --- | --- |
+| try | Executar a comunicação HTTP |
+| catch | Tratar exceções durante a operação |
+| finally | Liberar o estado de envio |
+
+```javascript
+finally {
+    setEnviando(false);
+}
+```
+
+O formulário é liberado ao finalizar a tentativa,
+inclusive quando ocorre uma falha ou retorno
+antecipado dentro do try.
+
+### Fluxo completo da aplicação
+
+    Usuário
+        |
+        v
+    Formulário de cadastro
+        |
+        v
+    Estados do React
+        |
+        v
+    capturarDados()
+        |
+        v
+    Normalização dos dados
+        |
+        v
+    Validação no front-end
+        |
+        v
+    JSON.stringify()
+        |
+        v
+    fetch()
+        |
+        v
+    HTTP POST /api/usuarios
+        |
+        v
+    route.js
+        |
+        v
+    request.json()
+        |
+        v
+    Normalização e validação no servidor
+        |
+        v
+    gerarHashSenha()
+        |
+        v
+    Argon2id
+        |
+        v
+    prisma.usuario.create()
+        |
+        v
+    PostgreSQL
+        |
+        v
+    Registro persistido
+        |
+        v
+    criarResposta()
+        |
+        v
+    Response.json()
+        |
+        v
+    HTTP 201 Created
+        |
+        v
+    resposta.json()
+        |
+        v
+    Atualização dos estados
+        |
+        v
+    Mensagem de sucesso ao usuário
+
+### Validação no front-end e back-end
+
+A validação no front-end melhora a experiência
+do usuário e evita requisições desnecessárias.
+
+A validação no back-end protege as regras
+da aplicação independentemente do cliente
+que realizou a requisição.
+
+A validação do navegador não substitui
+a validação realizada pelo servidor.
+
+### Primeiro cadastro ponta a ponta
+
+O primeiro cadastro integrado foi realizado
+diretamente pelo navegador.
+
+O registro foi confirmado no PostgreSQL
+utilizando o pgAdmin.
+
+| Campo | Resultado |
+| --- | --- |
+| id | 8 |
+| nome | Maria Souza |
+| email | maria.issue18@example.com |
+| Formato Argon2id | Confirmado |
+
+A interface apresentou a mensagem de sucesso
+e realizou a limpeza automática dos campos.
+
+### Experimentos realizados
+
+| Experimento | Resultado |
+| --- | --- |
+| Cadastro pelo navegador | Aprovado |
+| Persistência no PostgreSQL | Aprovado |
+| Verificação do hash armazenado | Aprovado |
+| Mensagem de sucesso | Aprovado |
+| Limpeza dos campos | Aprovado |
+| Formulário inválido | Aprovado |
+| E-mail duplicado | HTTP 409 |
+| Duplicidade após normalização | HTTP 409 |
+| Banco indisponível | HTTP 500 |
+| Recuperação do banco | HTTP 201 |
+| Falha de comunicação | Aprovado |
+| Estado de carregamento | Aprovado |
+| Bloqueio dos campos durante envio | Aprovado |
+
+### Inspeção da comunicação HTTP
+
+O Chrome DevTools permite investigar
+as requisições realizadas pelo navegador.
+
+| Aba | Responsabilidade |
+| --- | --- |
+| Headers | Método, URL, status e cabeçalhos |
+| Payload | Dados enviados ao servidor |
+| Preview | Visualização estruturada |
+| Response | Corpo da resposta |
+| Timing | Duração da comunicação |
+
+### Segurança dos dados
+
+A senha é enviada no corpo da requisição POST
+e processada pelo back-end.
+
+O hash é gerado antes da persistência.
+
+A senha original não é armazenada no banco
+e nem a senha ou seu hash são retornados pela API.
+
+O projeto permanece destinado ao aprendizado local.
+
+Uma futura utilização em produção deverá considerar
+HTTPS, auditoria das dependências, limites de
+requisições e demais medidas de segurança.
+
+### Decisões técnicas
+
+- Reutilizar a API existente.
+- Preservar a arquitetura da aplicação.
+- Utilizar a Fetch API nativa.
+- Preservar a validação no front-end e back-end.
+- Controlar o estado de envio.
+- Desabilitar os campos durante o processamento.
+- Tratar respostas HTTP explicitamente.
+- Utilizar finally para liberar o formulário.
+- Limpar os campos somente após o sucesso.
+- Preservar os dados para correção em caso de erro.
+- Não alterar o modelo de dados existente.
+
+### Conhecimentos desenvolvidos
+
+- Fetch API.
+- Requisições HTTP pelo navegador.
+- JSON.stringify().
+- Serialização e desserialização.
+- Promises.
+- Async e await.
+- Response.
+- Response.ok.
+- Response.status.
+- Interpretação de respostas JSON.
+- Operador nullish coalescing.
+- Try, catch e finally.
+- Estados de carregamento.
+- Eventos do formulário.
+- Tratamento de erros HTTP.
+- Falhas de comunicação.
+- Chrome DevTools.
+- Integração ponta a ponta.
+- Arquitetura Full-Stack.
+
+### Encerramento da Milestone 5
+
+Com esta implementação, a aplicação consegue
+realizar o fluxo completo de cadastro:
+
+- Receber informações do usuário.
+- Normalizar e validar os dados.
+- Enviar uma requisição HTTP.
+- Processar a requisição no servidor.
+- Gerar o hash da senha.
+- Persistir os dados no PostgreSQL.
+- Retornar uma resposta HTTP.
+- Apresentar o resultado ao usuário.
+
+A aplicação está funcional dentro do escopo
+de cadastro definido para o laboratório.
+
+### Limitações atuais
+
+- Ausência de sistema de login.
+- Ausência de autenticação e autorização.
+- Testes predominantemente manuais.
+- Auditoria de dependências pendente.
+- Integração contínua ainda não implementada.
+
+### Próxima etapa
+
+Consolidar o conhecimento desenvolvido durante
+as primeiras cinco Milestones, estudando a jornada
+completa dos dados através da aplicação.
+
+Posteriormente, iniciar a Milestone 6,
+dedicada aos testes automatizados unitários.
